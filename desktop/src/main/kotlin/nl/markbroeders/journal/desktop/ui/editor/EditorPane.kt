@@ -1,5 +1,17 @@
 package nl.markbroeders.journal.desktop.ui.editor
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import nl.markbroeders.journal.desktop.ui.components.weekdayDayMonth
+import nl.markbroeders.journal.desktop.ui.components.HeaderHeight
+import nl.markbroeders.journal.desktop.ui.Hint
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import nl.markbroeders.journal.desktop.ui.theme.ConfirmButton
+import nl.markbroeders.journal.desktop.ui.theme.DestructiveButton
+import nl.markbroeders.journal.desktop.ui.theme.JournalDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +37,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -78,7 +89,7 @@ import java.time.LocalTime
 import java.time.ZoneOffset
 
 /** Width of the text column: about 75 characters of entry text. */
-val TextColumnWidth = 720.dp
+val TextColumnWidth = 680.dp
 
 /**
  * The editor in the right-hand pane: when (new entries), the text, the mood faces and a toolbar
@@ -96,7 +107,7 @@ fun EditorPane(session: EditorSession, onCancel: () -> Unit, onAddPhotos: () -> 
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = TextColumnWidth).fillMaxWidth().weight(1f)) {
@@ -140,7 +151,7 @@ fun EditorPane(session: EditorSession, onCancel: () -> Unit, onAddPhotos: () -> 
         }
     }
     if (session.conflict) {
-        AlertDialog(
+        JournalDialog(
             onDismissRequest = {},
             title = { Text("Entry changed elsewhere") },
             text = {
@@ -149,52 +160,68 @@ fun EditorPane(session: EditorSession, onCancel: () -> Unit, onAddPhotos: () -> 
                         "Keep your version, or discard your changes and keep the other one?",
                 )
             },
-            confirmButton = { TextButton(onClick = { session.saveAndClose(force = true) }) { Text("Keep mine") } },
-            dismissButton = { TextButton(onClick = session::discard) { Text("Discard mine") } },
+            confirmButton = { ConfirmButton("Keep mine") { session.saveAndClose(force = true) } },
+            dismissButton = { DestructiveButton("Discard mine", session::discard) },
         )
     }
     session.error?.let { error ->
-        AlertDialog(
+        JournalDialog(
             onDismissRequest = session::dismissError,
             title = { Text("Something went wrong") },
             text = { Text("$error\n\nYour text is still here.") },
-            confirmButton = { TextButton(onClick = session::dismissError) { Text("OK") } },
+            confirmButton = { ConfirmButton("OK", session::dismissError) },
         )
     }
 }
 
+/** What's being edited, an Edited mark while there are unsaved changes, Cancel and Save. */
 @Composable
 private fun TopBar(session: EditorSession, onCancel: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // "Editing" starts where the text column does.
+    var width by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    val start = 40.dp + ((width - 80.dp - TextColumnWidth) / 2).coerceAtLeast(0.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 32.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .onSizeChanged { width = with(density) { it.width.toDp() } }
+            .height(HeaderHeight)
+            .padding(start = start, end = 20.dp, top = 18.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(top = 1.dp)) {
             Text(
-                if (session.isNew) "New entry" else "Edit entry",
-                style = JournalType.title,
-                color = MaterialTheme.colorScheme.onSurface,
+                if (session.isNew) "New entry" else "Editing",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+                color = muted,
             )
-            if (!session.isNew) {
-                val key = (session.target as EditorTarget.Existing).key
-                Text(
-                    "${longDate(session.date)} · ${timeLabel(key)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Text(
+                listOfNotNull(weekdayDayMonth(session.date), session.time?.toString()).joinToString(" · "),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (session.isDirty && !session.saving) {
+            Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(LocalJournalColors.current.amber))
+                Text("Edited", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = muted)
             }
         }
-        TextButton(onClick = onCancel) { Text("Cancel") }
-        Spacer(Modifier.width(8.dp))
-        Button(
-            onClick = { session.saveAndClose() },
-            enabled = !session.saving && !session.loading,
-            shape = RoundedCornerShape(8.dp),
-            contentPadding = PaddingValues(horizontal = 22.dp),
-        ) {
-            Text("Save", fontWeight = FontWeight.Bold)
+        TextButton(onClick = onCancel, modifier = Modifier.height(40.dp), shape = RoundedCornerShape(8.dp)) { Text("Cancel") }
+        Hint("Save (Ctrl+S)") {
+            Button(
+                onClick = { session.saveAndClose() },
+                enabled = !session.saving && !session.loading,
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 22.dp),
+                modifier = Modifier.height(40.dp),
+            ) {
+                Text("Save", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
@@ -209,6 +236,7 @@ private fun BodyField(session: EditorSession, modifier: Modifier) {
         onValueChange = session::onTextChange,
         textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        visualTransformation = rememberMarkdownStyling(),
         modifier = modifier
             .fillMaxWidth()
             .focusRequester(focus)
@@ -275,7 +303,10 @@ private fun Chip(
     }
 }
 
-/** Photos, the mood faces (clicking the chosen one again clears it), the day's star and tags. */
+/**
+ * Photo, the day's star and tags as buttons with words, then the place, and the mood faces
+ * (the chosen one named; clicking it again clears it).
+ */
 @Composable
 private fun Toolbar(session: EditorSession, onAddPhotos: () -> Unit, onTags: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -283,54 +314,106 @@ private fun Toolbar(session: EditorSession, onAddPhotos: () -> Unit, onTags: () 
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .height(64.dp)
+            .padding(start = 28.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        IconButton(onClick = onAddPhotos, enabled = !session.addingPhotos && !session.loading) {
-            Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Add photos", tint = muted)
-        }
-        IconButton(onClick = { session.onStarredChange(!session.starred) }) {
-            if (session.starred) {
-                Icon(Icons.Rounded.Star, contentDescription = "Unstar day", tint = colors.amber)
-            } else {
-                Icon(Icons.Rounded.StarBorder, contentDescription = "Star day", tint = muted)
+        ToolButton(Icons.Outlined.AddPhotoAlternate, "Photo", hint = "Add photos", enabled = !session.addingPhotos && !session.loading, onClick = onAddPhotos)
+        if (session.starred) {
+            ToolButton(Icons.Rounded.Star, "Starred day", hint = "Unstar the day", tint = colors.amber, color = colors.amberText, background = colors.amberSoft) {
+                session.onStarredChange(false)
             }
+        } else {
+            ToolButton(Icons.Rounded.StarBorder, "Star day", hint = "Star the day") { session.onStarredChange(true) }
         }
-        IconButton(onClick = onTags) {
-            Icon(Icons.Outlined.Sell, contentDescription = "Day tags", tint = if (session.tags.isEmpty()) muted else MaterialTheme.colorScheme.primary)
-        }
-        if (session.tags.isNotEmpty()) {
-            Text(
-                session.tags.joinToString(" ") { "#$it" },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp),
-            )
-        }
+        ToolButton(
+            Icons.Outlined.Sell,
+            if (session.tags.isEmpty()) "Tags" else session.tags.joinToString(" ") { "#$it" },
+            hint = "The day's tags",
+            color = if (session.tags.isEmpty()) LocalJournalColors.current.body else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f, fill = false),
+            onClick = onTags,
+        )
         Spacer(Modifier.weight(1f))
         // Location and weather are kept as they are.
         val info = session.location?.let { Icons.Outlined.Place to it.substringBefore('(').trim() }
             ?: session.weather?.let { weatherIcon(it) to it.substringBefore(',').trim() }
-        info?.let { (icon, text) -> MetaChip(icon, text, Modifier.padding(end = 12.dp)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (m in 1..5) {
-                val on = session.mood == m
+        info?.let { (icon, text) ->
+            Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Icon(icon, contentDescription = null, tint = muted, modifier = Modifier.size(15.dp))
+                Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp), color = muted, maxLines = 1)
+            }
+            Box(Modifier.padding(end = 6.dp).width(1.dp).height(22.dp).background(colors.line))
+        }
+        for (m in 1..5) {
+            val on = session.mood == m
+            Hint(if (on) "${moodName(m)} (click to clear)" else moodName(m)) {
                 Surface(
                     onClick = { session.onMoodChange(if (on) null else m) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = if (on) colors.amberSoft else Color.Transparent,
-                    contentColor = if (on) colors.amber else muted,
+                    contentColor = if (on) colors.amberText else muted,
                     border = if (on) BorderStroke(1.5.dp, colors.amber) else null,
                     modifier = Modifier
-                        .size(40.dp)
+                        .height(36.dp)
+                        .widthIn(min = 36.dp)
                         .semantics { selected = on },
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(moodIcon(m), contentDescription = "Mood: ${moodName(m)}", modifier = Modifier.size(22.dp))
+                    Row(
+                        Modifier.padding(start = if (on) 9.dp else 0.dp, end = if (on) 12.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(
+                            moodIcon(m),
+                            contentDescription = "Mood: ${moodName(m)}",
+                            tint = if (on) colors.amber else muted,
+                            modifier = Modifier.size(21.dp),
+                        )
+                        if (on) Text(moodName(m), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            }
+        }
+    }
+}
+
+/** A toolbar button with an icon and a word. */
+@Composable
+private fun ToolButton(
+    icon: ImageVector,
+    label: String,
+    hint: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    color: Color = LocalJournalColors.current.body,
+    background: Color = Color.Transparent,
+    onClick: () -> Unit,
+) {
+    Hint(hint) {
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = RoundedCornerShape(8.dp),
+            color = background,
+            contentColor = color,
+            modifier = modifier.height(36.dp),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -360,7 +443,7 @@ private fun DateDialog(date: LocalDate, onDismiss: () -> Unit, onPick: (LocalDat
 @Composable
 private fun TimeDialog(time: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
     val picker = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = true)
-    AlertDialog(
+    JournalDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = { onPick(LocalTime.of(picker.hour, picker.minute)) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -371,7 +454,7 @@ private fun TimeDialog(time: LocalTime, onDismiss: () -> Unit, onPick: (LocalTim
 @Composable
 private fun TagsDialog(tags: List<String>, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
     var text by remember { mutableStateOf(tags.joinToString(", ")) }
-    AlertDialog(
+    JournalDialog(
         onDismissRequest = onDismiss,
         title = { Text("Day tags") },
         text = {

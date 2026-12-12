@@ -1,5 +1,18 @@
 package nl.markbroeders.journal.desktop.ui
 
+import nl.markbroeders.journal.desktop.ui.components.weekdayDayMonth
+import nl.markbroeders.journal.desktop.ui.components.HeaderHeight
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import nl.markbroeders.journal.desktop.ui.theme.ConfirmButton
+import nl.markbroeders.journal.desktop.ui.theme.DestructiveButton
+import nl.markbroeders.journal.desktop.ui.theme.JournalDialog
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +40,6 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,9 +76,6 @@ import nl.markbroeders.journal.data.TimelineEntry
 import nl.markbroeders.journal.desktop.Platform
 import nl.markbroeders.journal.desktop.data.IndexState
 import nl.markbroeders.journal.desktop.ui.components.MarkdownView
-import nl.markbroeders.journal.desktop.ui.components.MetaChip
-import nl.markbroeders.journal.desktop.ui.components.TagChip
-import nl.markbroeders.journal.desktop.ui.components.longDate
 import nl.markbroeders.journal.desktop.ui.components.moodIcon
 import nl.markbroeders.journal.desktop.ui.components.moodName
 import nl.markbroeders.journal.desktop.ui.components.timeLabel
@@ -99,51 +108,34 @@ fun DayPane(controller: AppController, state: IndexState, date: LocalDate, selec
     }
 
     confirmDelete?.let { entry ->
-        AlertDialog(
+        JournalDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete this entry?") },
             text = { Text("Only this entry is removed from the day's note. The rest of the note stays as it is.") },
             confirmButton = {
-                TextButton(onClick = {
+                DestructiveButton("Delete") {
                     confirmDelete = null
                     controller.delete(entry.date, entry.key, entry.raw)
-                }) { Text("Delete") }
+                }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
         )
     }
 }
 
+/** The pane's toolbar, level with the timeline's title: Open in Obsidian, newer and older day. */
 @Composable
 private fun DayBar(controller: AppController, day: TimelineDay) {
-    val colors = LocalJournalColors.current
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 32.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(HeaderHeight)
+            .padding(end = 16.dp, top = 18.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.Top,
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                longDate(day.date),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier.weight(1f, fill = false).testTag("day-title"),
-            )
-            day.mood?.let {
-                Icon(
-                    moodIcon(it),
-                    contentDescription = "Day mood: ${moodName(it)}",
-                    tint = colors.amber,
-                    modifier = Modifier.padding(start = 10.dp).size(20.dp),
-                )
-            }
-            if (day.starred) {
-                Icon(Icons.Rounded.Star, contentDescription = "Starred day", tint = colors.amber, modifier = Modifier.padding(start = 6.dp).size(20.dp))
-            }
-        }
         Action(Icons.AutoMirrored.Outlined.OpenInNew, "Open the note in Obsidian") { controller.openInObsidian(day.date) }
+        Box(Modifier.padding(horizontal = 6.dp, vertical = 10.dp).width(1.dp).height(20.dp).background(LocalJournalColors.current.line))
         Action(Icons.Outlined.KeyboardArrowUp, "Newer day (Alt+↑)", enabled = controller.hasNeighbourDay(day.date, newer = true)) {
             controller.showNeighbourDay(newer = true)
         }
@@ -151,7 +143,57 @@ private fun DayBar(controller: AppController, day: TimelineDay) {
             controller.showNeighbourDay(newer = false)
         }
     }
-    HorizontalDivider(color = LocalJournalColors.current.line)
+}
+
+/** The day's heading on its page, its mood and star, and a line with the year, count and tags. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DayHeading(controller: AppController, day: TimelineDay) {
+    val colors = LocalJournalColors.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            weekdayDayMonth(day.date),
+            style = JournalType.dayHeading,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f, fill = false).testTag("day-title"),
+        )
+        day.mood?.let {
+            Hint("Day mood: ${moodName(it)}") {
+                Icon(moodIcon(it), contentDescription = "Day mood: ${moodName(it)}", tint = colors.amber, modifier = Modifier.padding(start = 12.dp).size(22.dp))
+            }
+        }
+        if (day.starred) {
+            Icon(Icons.Rounded.Star, contentDescription = "Starred day", tint = colors.amber, modifier = Modifier.padding(start = 8.dp).size(21.dp))
+        }
+    }
+    val today = LocalDate.now()
+    val count = day.entries.size
+    val facts = listOfNotNull(
+        when (day.date) {
+            today -> "Today"
+            today.minusDays(1) -> "Yesterday"
+            else -> null
+        },
+        "${day.date.year}",
+        if (count == 1) "one entry" else "$count entries",
+    ).joinToString(" · ")
+    val tags = (day.tags + day.entries.flatMap { it.tags }).distinctBy { it.lowercase() }
+    val meta = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp)
+    FlowRow(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(facts, style = meta, color = muted)
+        tags.forEach { tag ->
+            Text(
+                "#$tag",
+                style = meta.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { controller.searchTag(tag) }
+                    .pointerHoverIcon(PointerIcon.Hand),
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -185,30 +227,21 @@ private fun DayPage(
             .fillMaxSize()
             .onSizeChanged { height = it.height }
             .verticalScroll(scroll)
-            .padding(horizontal = 32.dp)
+            .padding(horizontal = 40.dp)
             .testTag("day-page"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(Modifier.widthIn(max = TextColumnWidth).fillMaxWidth()) {
-            entries.forEachIndexed { i, entry ->
-                if (i > 0) {
-                    Spacer(Modifier.height(36.dp))
-                    HorizontalDivider(color = LocalJournalColors.current.line)
-                }
+            DayHeading(controller, day)
+            entries.forEach { entry ->
                 EntrySection(
                     controller,
                     state,
+                    day,
                     entry,
                     Modifier.onGloballyPositioned { tops[entry.key] = it.positionInParent().y },
                     onDelete = { onDelete(entry) },
                 )
-            }
-            val tags = (day.tags + day.entries.flatMap { it.tags }).distinctBy { it.lowercase() }
-            if (tags.isNotEmpty()) {
-                Spacer(Modifier.height(32.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    tags.forEach { tag -> TagChip(tag) { controller.searchTag(tag) } }
-                }
             }
             // Room to scroll the last entry up to the top.
             Spacer(Modifier.height(maxOf(32.dp, with(density) { height.toDp() } - 240.dp)))
@@ -216,32 +249,35 @@ private fun DayPage(
     }
 }
 
-/** One entry on the day's page: its time and fields, its title as a heading, the text. */
+/**
+ * One entry on the day's page, under a hairline: a quiet line with its time and fields (the
+ * entry's mood only when it differs from the day's), Edit and Delete, its title as a heading, the text.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EntrySection(
     controller: AppController,
     state: IndexState,
+    day: TimelineDay,
     entry: TimelineEntry,
     modifier: Modifier,
     onDelete: () -> Unit,
 ) {
     val colors = LocalJournalColors.current
-    Column(modifier.fillMaxWidth().padding(top = 20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier.fillMaxWidth().padding(top = 22.dp)) {
+        HorizontalDivider(color = colors.line)
+        Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
                 Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                MetaChip(Icons.Outlined.Schedule, timeLabel(entry.key))
-                entry.mood?.let {
-                    MetaChip(moodIcon(it), moodName(it), background = colors.amberSoft, content = colors.amberText, iconTint = colors.amber)
-                }
-                entry.location?.let { MetaChip(Icons.Outlined.Place, it) }
-                entry.weather?.let { MetaChip(weatherIcon(it), it) }
+                Fact(Icons.Outlined.Schedule, timeLabel(entry.key), strong = true)
+                entry.mood?.takeIf { it != day.mood }?.let { Fact(moodIcon(it), moodName(it), tint = colors.amber, color = colors.amberText) }
+                entry.location?.let { Fact(Icons.Outlined.Place, it) }
+                entry.weather?.let { Fact(weatherIcon(it), it) }
                 if (entry.mediaCount > 0) {
-                    MetaChip(Icons.Outlined.PhotoCamera, "${entry.mediaCount} ${if (entry.mediaCount == 1) "photo" else "photos"}")
+                    Fact(Icons.Outlined.PhotoCamera, "${entry.mediaCount} ${if (entry.mediaCount == 1) "photo" else "photos"}")
                 }
             }
             Action(Icons.Outlined.Delete, "Delete entry", small = true, onClick = onDelete)
@@ -250,13 +286,13 @@ private fun EntrySection(
         if (entry.hasTitle) {
             Text(
                 entry.title,
-                style = TextStyleTitle.reading(),
+                style = JournalType.entryTitle.reading(),
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 14.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         val body = entry.bodyAfterTitle
-        Spacer(Modifier.height(if (entry.hasTitle) 10.dp else 16.dp))
+        Spacer(Modifier.height(if (entry.hasTitle) 10.dp else 12.dp))
         if (body.isNotBlank()) {
             SelectionContainer {
                 MarkdownView(
@@ -270,11 +306,30 @@ private fun EntrySection(
         } else if (!entry.hasTitle) {
             Text("No text.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Spacer(Modifier.height(14.dp))
     }
 }
 
-/** An entry's title on the day's page, set in the reading font. */
-private val TextStyleTitle = JournalType.title.copy(fontSize = 26.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
+/** One of an entry's facts on its page: a small icon and the text. */
+@Composable
+private fun Fact(
+    icon: ImageVector,
+    text: String,
+    strong: Boolean = false,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    color: Color = if (strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+            fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
 
 /** What the pane shows with nothing selected. */
 @Composable
@@ -310,15 +365,22 @@ fun Placeholder(text: String) {
 @Composable
 private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
     TooltipArea(tooltip = { Tooltip(label) }) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = if (small) Modifier.size(36.dp) else Modifier) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(if (small) 34.dp else 40.dp)) {
             Icon(
                 icon,
                 contentDescription = label,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
-                modifier = if (small) Modifier.size(20.dp) else Modifier,
+                modifier = Modifier.size(if (small) 18.dp else 20.dp),
             )
         }
     }
+}
+
+/** [content] with [label] as a tooltip on hover. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun Hint(label: String, content: @Composable () -> Unit) {
+    TooltipArea(tooltip = { Tooltip(label) }, content = content)
 }
 
 @Composable

@@ -46,7 +46,7 @@ import nl.markbroeders.journal.desktop.ui.theme.LocalJournalColors
 import nl.markbroeders.journal.desktop.ui.theme.reading
 import java.time.LocalDate
 
-private val DateColumnWidth = 44.dp
+private val DateColumnWidth = 50.dp
 
 /**
  * One entry in a list, on the page with hairlines between days (no cards). Entries of a day are
@@ -69,29 +69,35 @@ fun EntryRow(
     onClick: () -> Unit,
 ) {
     val line = LocalJournalColors.current.line
+    val shape = RoundedCornerShape(12.dp)
     Column(Modifier.fillMaxWidth()) {
         if (!dayHeader && !firstOfDay) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = line)
+        // The whole row, date column included, is the target and carries the selection, inset so
+        // its tint ends where the hairlines do.
         Row(
-            Modifier.padding(
-                start = if (dayHeader) 20.dp else 12.dp,
-                end = 12.dp,
-                top = if (firstOfDay) 8.dp else 0.dp,
-                bottom = if (lastOfDay) 8.dp else 0.dp,
-            ),
+            Modifier
+                .padding(start = 8.dp, end = 8.dp, top = if (firstOfDay) 6.dp else 0.dp, bottom = if (lastOfDay) 6.dp else 0.dp)
+                .clip(shape)
+                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .then(if (selected && focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
+                // The list takes the keyboard focus as a whole (arrow keys), not every row on Tab.
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick)
+                .padding(start = if (dayHeader) 12.dp else 4.dp, end = 4.dp),
         ) {
             if (dayHeader) {
-                Box(Modifier.width(DateColumnWidth).padding(top = 8.dp)) {
+                Box(Modifier.width(DateColumnWidth).padding(top = 12.dp)) {
                     if (firstOfDay) DateColumn(day)
                 }
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(10.dp))
             }
-            EntryContent(entry, preview, selected, selected && focused, onClick, Modifier.weight(1f))
+            EntryContent(day, entry, preview, Modifier.weight(1f))
         }
         if (dayHeader && lastOfDay) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = line)
     }
 }
 
-/** `28` over `TODAY` (in blue) or `TUE`, with the day's mood and star below. */
+/** `28` over `Today` (in blue) or `Tue`, with the day's mood and star below. */
 @Composable
 private fun DateColumn(day: TimelineDay) {
     val today = day.date == LocalDate.now()
@@ -100,17 +106,17 @@ private fun DateColumn(day: TimelineDay) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             "${day.date.dayOfMonth}",
-            style = JournalType.title.copy(lineHeight = 30.sp),
+            style = JournalType.dayNumber,
             color = if (today) accent else MaterialTheme.colorScheme.onSurface,
         )
         Text(
             weekdayShort(day.date),
-            style = JournalType.label,
+            style = JournalType.weekday,
             color = if (today) accent else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
         if (day.mood != null || day.starred) {
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 day.mood?.let {
                     Icon(moodIcon(it), contentDescription = "Day mood: ${moodName(it)}", tint = amber, modifier = Modifier.size(16.dp))
                 }
@@ -123,26 +129,10 @@ private fun DateColumn(day: TimelineDay) {
 }
 
 @Composable
-private fun EntryContent(
-    entry: TimelineEntry,
-    preview: AnnotatedString?,
-    selected: Boolean,
-    ring: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier,
-) {
+private fun EntryContent(day: TimelineDay, entry: TimelineEntry, preview: AnnotatedString?, modifier: Modifier) {
     val photo = LocalMedia.current.firstMedia(entry)
     val text = JournalType.preview.reading()
-    Row(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-            .then(if (ring) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
-            // The list takes the keyboard focus as a whole (arrow keys), not every row on Tab.
-            .focusProperties { canFocus = false }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-    ) {
+    Row(modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
         Column(Modifier.weight(1f)) {
             if (entry.hasTitle) {
                 Text(
@@ -170,7 +160,7 @@ private fun EntryContent(
                     Text(running, style = text, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
-            MetaLine(entry, showMediaCount = photo == null)
+            MetaLine(entry, dayMood = day.mood, showMediaCount = photo == null)
         }
         if (photo != null) {
             Spacer(Modifier.width(12.dp))
@@ -183,8 +173,8 @@ private fun EntryContent(
 private fun Thumbnail(photo: MediaFile, more: Int) {
     Box(
         Modifier
-            .size(64.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(56.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         if (!photo.isVideo) {
@@ -225,15 +215,16 @@ private fun Thumbnail(photo: MediaFile, more: Int) {
 }
 
 @Composable
-private fun MetaLine(entry: TimelineEntry, showMediaCount: Boolean) {
+private fun MetaLine(entry: TimelineEntry, dayMood: Int?, showMediaCount: Boolean) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.padding(top = 6.dp),
     ) {
-        Text(timeLabel(entry.key), style = JournalType.meta, color = muted)
-        entry.mood?.let {
+        Text(timeLabel(entry.key), style = JournalType.meta.copy(fontSize = 12.5.sp), color = muted)
+        // The day's mood is in the date column; an entry's own only shows when it's different.
+        entry.mood?.takeIf { it != dayMood }?.let {
             Icon(moodIcon(it), contentDescription = "Mood: ${moodName(it)}", tint = LocalJournalColors.current.amber, modifier = Modifier.size(15.dp))
         }
         entry.tags.firstOrNull()?.let {

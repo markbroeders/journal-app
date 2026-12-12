@@ -1,5 +1,7 @@
 package nl.markbroeders.journal.desktop.ui.components
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,30 +46,34 @@ fun ScreenHeader(
     Row(
         Modifier
             .fillMaxWidth()
+            .height(HeaderHeight)
             .background(MaterialTheme.colorScheme.surface)
-            .padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 18.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 3.dp).size(26.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 6.dp).size(24.dp))
         Column(
             Modifier
                 .weight(1f)
                 .padding(start = 12.dp),
         ) {
-            Text(title, style = JournalType.title, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, style = JournalType.display, color = MaterialTheme.colorScheme.onSurface)
             if (subtitle != null) {
                 Text(
                     subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = actions)
     }
 }
+
+/** Height of the band at the top of both panes: the timeline's title and the pane's toolbar. */
+val HeaderHeight = 78.dp
 
 /** The round + button for a new entry. */
 @Composable

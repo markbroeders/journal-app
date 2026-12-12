@@ -164,7 +164,7 @@ class JournalScreenTest {
         assertEquals(LocalDate.of(2026, 10, 25), (controller.detail as Detail.View).date)
         // Enter edits the selected entry.
         onNodeWithTag("timeline").performKeyInput { pressKey(Key.Enter) }
-        waitForText("Edit entry")
+        waitForText("Editing")
         assertTrue(controller.detail is Detail.Edit)
     }
 
@@ -199,7 +199,7 @@ class JournalScreenTest {
         app()
         onNodeWithText("Ridge walk").performClick()
         onNodeWithContentDescription("Edit entry").performClick()
-        waitForText("Edit entry")
+        waitForText("Editing")
         waitUntil(timeoutMillis = 10_000) { exists("ridge walk", substring = true) }
         onNodeWithTag("editor-text").performTextInput("Mine. ")
         ridge.writeText(ridge.readText().replace("Finally did", "Changed in Obsidian:"))

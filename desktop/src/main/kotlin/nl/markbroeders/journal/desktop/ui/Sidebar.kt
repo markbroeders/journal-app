@@ -1,5 +1,10 @@
 package nl.markbroeders.journal.desktop.ui
 
+import nl.markbroeders.journal.desktop.ui.theme.JournalType
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +68,7 @@ import nl.markbroeders.journal.desktop.data.IndexState
 import nl.markbroeders.journal.desktop.ui.components.EntryRow
 import nl.markbroeders.journal.desktop.ui.components.ListHeader
 import nl.markbroeders.journal.desktop.ui.components.ScreenHeader
-import nl.markbroeders.journal.desktop.ui.components.longDate
+import nl.markbroeders.journal.desktop.ui.components.weekdayDayMonth
 import nl.markbroeders.journal.desktop.ui.components.monthYear
 import nl.markbroeders.journal.desktop.ui.editor.EditorTarget
 import nl.markbroeders.journal.desktop.ui.theme.LocalJournalColors
@@ -97,17 +102,21 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
             title = "Journal",
             icon = Icons.AutoMirrored.Outlined.MenuBook,
             tint = MaterialTheme.colorScheme.primary,
-            subtitle = longDate(LocalDate.now()).substringAfter(" · "),
+            subtitle = weekdayDayMonth(LocalDate.now()),
         ) {
-            IconButton(onClick = { controller.showSettings = true }) {
-                Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Hint("Settings") {
+                IconButton(onClick = { controller.showSettings = true }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
+                }
             }
-            FilledIconButton(
-                onClick = { controller.newEntry() },
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier.padding(end = 8.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "New entry (Ctrl+N)")
+            Hint("New entry (Ctrl+N)") {
+                FilledIconButton(
+                    onClick = { controller.newEntry() },
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "New entry (Ctrl+N)", modifier = Modifier.size(22.dp))
+                }
             }
         }
         SearchField(controller) {
@@ -126,7 +135,7 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 24.dp, top = 6.dp),
+                modifier = Modifier.padding(start = 20.dp, top = 8.dp),
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -260,17 +269,20 @@ private fun SearchField(controller: AppController, onEnterResults: () -> Boolean
     LaunchedEffect(controller.searchFocusRequests) { if (controller.searchFocusRequests > 0) focus.requestFocus() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = LocalJournalColors.current.chip,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            .height(40.dp),
     ) {
-        Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Search, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
-            Box(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 12.dp)) {
+        Row(Modifier.padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Search, contentDescription = null, tint = muted, modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 if (controller.query.isEmpty()) {
-                    Text("Search (Ctrl+F): words, \"phrases\", #tags", style = MaterialTheme.typography.bodyMedium, color = muted)
+                    Hint("Words, \"phrases\" or #tags") {
+                        Text("Search", style = MaterialTheme.typography.bodyMedium, color = muted)
+                    }
                 }
                 BasicTextField(
                     value = controller.query,
@@ -296,12 +308,29 @@ private fun SearchField(controller: AppController, onEnterResults: () -> Boolean
                 )
             }
             if (controller.query.isNotEmpty()) {
-                IconButton(onClick = { controller.query = "" }, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = { controller.query = "" }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Outlined.Close, contentDescription = "Clear search", tint = muted, modifier = Modifier.size(18.dp))
                 }
+            } else {
+                KeyCap("Ctrl F")
             }
         }
     }
+}
+
+/** A keyboard shortcut drawn as a key: `Ctrl F`. */
+@Composable
+private fun KeyCap(keys: String) {
+    val colors = LocalJournalColors.current
+    Text(
+        keys,
+        style = JournalType.meta.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .border(1.dp, colors.tagBorder, RoundedCornerShape(5.dp))
+            .background(colors.card, RoundedCornerShape(5.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 @Composable

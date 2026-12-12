@@ -274,6 +274,15 @@ Literata heading (`TimelineEntry.bodyAfterTitle` in `:core` drops that line from
 has the date, day mood and star, Open in Obsidian and newer/older day (Alt+↑/↓). The timeline takes
 the keyboard focus as one list: ↑/↓ select (and open), Home/End, Enter edits; ↓ or Enter in the
 search field opens the first result. The selected row gets a focus ring only during keyboard use.
+The desktop look goes further than Android's (not mirrored there yet): Literata is also the display
+voice (`JournalType.display`, `dayNumber`, `month` in italics, `dayHeading`, `entryTitle`), both panes
+share a 78 dp header band (`HeaderHeight`), an entry's fields are one quiet line of icons and text
+instead of chips, its mood only shows where it differs from the day's, the whole timeline row
+(date column included) carries the selection, and dialogs use `JournalDialog` (white, 16 dp corners,
+bold title; `DestructiveButton` in the error colour). The editor styles Markdown as it's typed
+(`MarkdownStyling`, a `VisualTransformation` over `MarkdownSyntax` in `:core`): markers dimmed, the
+title, headings, bold, quotes, highlights and links shown as such, the text itself unchanged. Its
+header shows an Edited dot while there are unsaved changes; the toolbar buttons have words.
 The line between the panes can be dragged (`ColumnDivider`; 280 dp min, the entry keeps 420 dp;
 double-click resets to 400); the width is saved in `SettingsStore.sidebarWidth`.
 - `JournalFiles`: listing, `loadDay`, `save` (same read–merge–write as `JournalRepository`, with

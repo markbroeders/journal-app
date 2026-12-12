@@ -60,12 +60,12 @@ private fun locale(): Locale = Locale.getDefault()
 
 private fun String.capitalized(): String = replaceFirstChar { it.titlecase(locale()) }
 
-/** `WED` under a day's number in the timeline, or `TODAY`. */
+/** `Wed` under a day's number in the timeline, or `Today`. */
 fun weekdayShort(date: LocalDate, today: LocalDate = LocalDate.now()): String =
     if (date == today) {
-        "TODAY"
+        "Today"
     } else {
-        date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale()).trimEnd('.').uppercase(locale())
+        date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale()).trimEnd('.').capitalized()
     }
 
 /** `October 2026` month header. */
@@ -82,6 +82,16 @@ fun dayAndMonth(date: LocalDate): String {
 fun dayAndMonthWithWeekday(date: LocalDate): String {
     val formatter = DateTimeFormatter.ofLocalizedPattern("MMMMEEEEd").withLocale(locale())
     return date.format(formatter).capitalized()
+}
+
+/**
+ * `Thursday 10 December` / `Thursday, December 10`: the full weekday, day and month in the
+ * locale's own long form, without the year.
+ */
+fun weekdayDayMonth(date: LocalDate): String {
+    val full = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale()))
+    val year = date.year.toString()
+    return full.replace(Regex("""[,.\s]*\b$year\b\.?"""), "").trim().trimEnd(',').capitalized()
 }
 
 /** `Monday 26 October 2026`, with Today / Yesterday where they apply. */

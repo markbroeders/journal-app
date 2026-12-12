@@ -1,5 +1,8 @@
 package nl.markbroeders.journal.desktop.ui
 
+import nl.markbroeders.journal.desktop.ui.theme.ConfirmButton
+import nl.markbroeders.journal.desktop.ui.theme.DestructiveButton
+import nl.markbroeders.journal.desktop.ui.theme.JournalDialog
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -98,32 +100,32 @@ fun JournalScreen(controller: AppController) {
     }
 
     if (controller.pendingLeave != null) {
-        AlertDialog(
+        JournalDialog(
             onDismissRequest = { controller.resolveLeave(null) },
             title = { Text("Save this entry?") },
             text = { Text("You have changes that aren't saved yet.") },
-            confirmButton = { TextButton(onClick = { controller.resolveLeave(true) }) { Text("Save") } },
+            confirmButton = { ConfirmButton("Save") { controller.resolveLeave(true) } },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { controller.resolveLeave(false) }) { Text("Discard") }
+                    DestructiveButton("Discard") { controller.resolveLeave(false) }
                     TextButton(onClick = { controller.resolveLeave(null) }) { Text("Keep editing") }
                 }
             },
         )
     }
     when (val deletion = controller.deletion) {
-        is Deletion.AskDeleteFile -> AlertDialog(
+        is Deletion.AskDeleteFile -> JournalDialog(
             onDismissRequest = controller::dismissDeletion,
             title = { Text("Delete the note file too?") },
             text = { Text("This was the last entry of ${deletion.date}. The note file would be empty. Delete the file as well?") },
-            confirmButton = { TextButton(onClick = { controller.delete(deletion.date, deletion.key, deletion.raw, true) }) { Text("Delete file") } },
+            confirmButton = { DestructiveButton("Delete file") { controller.delete(deletion.date, deletion.key, deletion.raw, true) } },
             dismissButton = { TextButton(onClick = { controller.delete(deletion.date, deletion.key, deletion.raw, false) }) { Text("Keep empty file") } },
         )
-        is Deletion.Failed -> AlertDialog(
+        is Deletion.Failed -> JournalDialog(
             onDismissRequest = controller::dismissDeletion,
             title = { Text("Not deleted") },
             text = { Text(deletion.message) },
-            confirmButton = { TextButton(onClick = controller::dismissDeletion) { Text("OK") } },
+            confirmButton = { ConfirmButton("OK", controller::dismissDeletion) },
         )
         null -> {}
     }

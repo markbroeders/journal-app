@@ -171,6 +171,29 @@ object JournalType {
 
     /** Small meta text: times, places, chips. */
     val meta = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+
+    // The display voice: Literata for titles, dates and headings, whatever the entry font.
+
+    /** The Journal title over the timeline. */
+    val display = TextStyle(fontFamily = Literata, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+
+    /** A day's number in the timeline's date column. */
+    val dayNumber = TextStyle(fontFamily = Literata, fontSize = 29.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
+
+    /** The weekday (or Today) under a day's number. */
+    val weekday = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+
+    /** Month headers in lists: `December 2026`, in italics. */
+    val month = TextStyle(fontFamily = Literata, fontStyle = FontStyle.Italic, fontSize = 17.sp, lineHeight = 24.sp)
+
+    /** The day's heading on its page: `Thursday 10 December`. */
+    val dayHeading = TextStyle(fontFamily = Literata, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+
+    /** An entry's title on the day's page (in the reading font). */
+    val entryTitle = TextStyle(fontSize = 27.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+
+    /** Dialog titles. */
+    val dialogTitle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
