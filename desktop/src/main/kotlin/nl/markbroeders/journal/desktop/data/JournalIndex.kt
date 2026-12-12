@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import nl.markbroeders.journal.data.Embeds
+import nl.markbroeders.journal.data.SearchText
 import nl.markbroeders.journal.data.EntryKey
 import nl.markbroeders.journal.data.Timeline
 import nl.markbroeders.journal.data.TimelineDay
@@ -42,6 +43,8 @@ data class IndexState(
     val attachments: Map<String, MediaFile> = emptyMap(),
     /** Files that couldn't be read in the last scan. */
     val failed: List<Path> = emptyList(),
+    /** Each day's entries split into words for search, in the order of [TimelineDay.entries]. */
+    val searchTexts: Map<LocalDate, List<SearchText>> = emptyMap(),
 ) {
     private val byDate: Map<LocalDate, TimelineDay> by lazy { days.associateBy { it.date } }
 
@@ -136,14 +139,13 @@ class JournalIndex(private val scope: CoroutineScope) {
                 is NoteListing.Files -> {
                     val failed = mutableListOf<Path>()
                     val seen = HashSet<Path>()
-                    val days = listing.files.mapNotNull { file ->
+                    val notes = listing.files.mapNotNull { file ->
                         seen.add(file.path)
                         val cached = cache[file.path]
-                        if (cached != null && cached.stamp == file.stamp && cached.date == file.date) return@mapNotNull cached.day
+                        if (cached != null && cached.stamp == file.stamp && cached.date == file.date) return@mapNotNull cached
                         try {
                             val day = Timeline.day(files.read(file), file.date)
-                            cache[file.path] = Cached(file.date, file.stamp, day)
-                            day
+                            Cached(file.date, file.stamp, day, day?.let(::searchTexts).orEmpty()).also { cache[file.path] = it }
                         } catch (e: Exception) {
                             log.log(Level.WARNING, "Reading ${file.path} failed", e)
                             cache.remove(file.path)
@@ -152,6 +154,8 @@ class JournalIndex(private val scope: CoroutineScope) {
                         }
                     }
                     cache.keys.retainAll(seen)
+                    val days = notes.mapNotNull { it.day }
+                    val searchTexts = notes.filter { it.day != null }.associate { it.day!!.date to it.searchTexts }
                     val (attachments, attachmentDirs) = try {
                         files.listAttachments(listing.yearDirs)
                     } catch (e: Exception) {
@@ -167,6 +171,7 @@ class JournalIndex(private val scope: CoroutineScope) {
                             days = days,
                             attachments = attachments.mapValues { (_, path) -> MediaFile(path.fileName.toString(), path) },
                             failed = failed,
+                            searchTexts = searchTexts,
                         )
                     }
                 }
@@ -215,7 +220,11 @@ class JournalIndex(private val scope: CoroutineScope) {
         }
     }
 
-    private data class Cached(val date: LocalDate, val stamp: FileStamp, val day: TimelineDay?)
+    private class Cached(val date: LocalDate, val stamp: FileStamp, val day: TimelineDay?, val searchTexts: List<SearchText>)
+
+    /** What search matches in each entry: its text and location (tags are matched separately). */
+    private fun searchTexts(day: TimelineDay): List<SearchText> =
+        day.entries.map { SearchText(listOfNotNull(it.text, it.location).joinToString("\n")) }
 
     private companion object {
         val log: Logger = Logger.getLogger("JournalIndex")

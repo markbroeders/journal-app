@@ -296,6 +296,9 @@ double-click resets to 400); the width is saved in `SettingsStore.sidebarWidth`.
   change); a `WatchService` on the journal, year and attachment folders triggers rescans, so edits
   from Obsidian/Syncthing show up live. Search is in memory with `SearchMatcher` (`:core`), which
   matches like the Android FTS table (prefix words, phrases, accents/case ignored, nested tags).
+  Each entry's words are folded once per scan (`SearchText`, kept in `IndexState.searchTexts`); the
+  sidebar filters on `Dispatchers.Default` 60 ms after the last keystroke and builds snippets only
+  for rows on screen.
 - `PhotoImporter`: Skia (bundled with Compose) decodes, applies EXIF orientation, scales to 2560 and
   writes JPEG, named with `Photos.nextName`, like the Android importer.
 - `SettingsStore`: vault, journal folder, appearance, font in Java preferences (`~/.java/.userPrefs`).

@@ -62,6 +62,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import nl.markbroeders.journal.data.SearchMatcher
 import nl.markbroeders.journal.data.SearchQuery
+import nl.markbroeders.journal.data.SearchText
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import nl.markbroeders.journal.data.TimelineDay
 import nl.markbroeders.journal.data.TimelineEntry
 import nl.markbroeders.journal.desktop.data.IndexState
@@ -74,21 +79,34 @@ import nl.markbroeders.journal.desktop.ui.editor.EditorTarget
 import nl.markbroeders.journal.desktop.ui.theme.LocalJournalColors
 import java.time.LocalDate
 
-/** One entry in the list, with its day, where it falls in the day, and a search snippet. */
+/** One entry in the list, with its day and where it falls in the day. */
 private data class Row(
     val day: TimelineDay,
     val entry: TimelineEntry,
     val first: Boolean,
     val last: Boolean,
-    val snippet: AnnotatedString?,
 )
+
+/** The entries a search found, with the query they were found for (for the snippets). */
+private class Found(val matcher: SearchMatcher, val rows: List<Row>)
 
 /** The journal's timeline (newest first) with the search field above it. */
 @Composable
 fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
     val matcher = remember(controller.query) { SearchMatcher(SearchQuery.parse(controller.query)) }
-    val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-    val rows = remember(state.days, matcher, highlight) { rows(state.days, matcher, highlight) }
+    val all = remember(state.days) { rows(state, null) }
+    // Searching runs off the UI thread, a moment after the last keystroke; until it's done the
+    // previous results stay up.
+    val found by produceState<Found?>(null, state, matcher) {
+        if (matcher.isEmpty) {
+            value = null
+            return@produceState
+        }
+        delay(SEARCH_DELAY_MS)
+        value = Found(matcher, withContext(Dispatchers.Default) { rows(state, matcher) })
+    }
+    val results = found.takeUnless { matcher.isEmpty }
+    val rows = results?.rows ?: all
     val selected = when (val d = controller.detail) {
         is Detail.View -> d.date to d.key
         is Detail.Edit -> (d.session.target as? EditorTarget.Existing)?.let { it.date to it.key }
@@ -121,12 +139,12 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
         }
         SearchField(controller) {
             // ↓ or Enter in the search field: into the results, opening the first unless one is open.
-            if (rows.isEmpty()) return@SearchField false
+            if (rows.isEmpty() || (!matcher.isEmpty && results == null)) return@SearchField false
             if (rows.none { selected == (it.day.date to it.entry.key) }) controller.select(rows[0].day.date, rows[0].entry.key)
             runCatching { listFocus.requestFocus() }
             true
         }
-        if (!matcher.isEmpty) {
+        if (results != null) {
             Text(
                 when (val n = rows.size) {
                     0 -> "No entries found"
@@ -146,7 +164,7 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
                         "It's created with the first entry, or choose another folder in Settings.",
                 )
                 state.days.isEmpty() -> Message("No entries yet. Press + (or Ctrl+N) to write the first one.")
-                else -> Timeline(controller, rows, selected, listFocus)
+                else -> Timeline(controller, rows, results?.matcher, selected, listFocus)
             }
         }
     }
@@ -178,7 +196,14 @@ private fun items(rows: List<Row>): List<Item> = buildList {
  * entry), Home/End go to the newest/oldest, Enter edits; the selected row is kept in view.
  */
 @Composable
-private fun Timeline(controller: AppController, rows: List<Row>, selected: Pair<LocalDate, EntryKey>?, focus: FocusRequester) {
+private fun Timeline(
+    controller: AppController,
+    rows: List<Row>,
+    matcher: SearchMatcher?,
+    selected: Pair<LocalDate, EntryKey>?,
+    focus: FocusRequester,
+) {
+    val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
     val list = rememberLazyListState()
     val items = remember(rows) { items(rows) }
     var focused by remember { mutableStateOf(false) }
@@ -192,7 +217,7 @@ private fun Timeline(controller: AppController, rows: List<Row>, selected: Pair<
         controller.select(row.day.date, row.entry.key)
     }
 
-    LaunchedEffect(controller.query) { list.scrollToItem(0) }
+    LaunchedEffect(matcher) { list.scrollToItem(0) }
     // Keep the selected entry in view (also when it was chosen in the pane, e.g. Alt+↓).
     LaunchedEffect(selected, items) {
         val index = items.indexOfFirst { it is Item.Entry && selected == (it.row.day.date to it.row.entry.key) }
@@ -247,7 +272,8 @@ private fun Timeline(controller: AppController, rows: List<Row>, selected: Pair<
                         entry = row.entry,
                         firstOfDay = row.first,
                         lastOfDay = row.last,
-                        preview = row.snippet,
+                        // Snippets only for the rows on screen.
+                        preview = matcher?.let { m -> remember(row.entry, m, highlight) { snippet(row.entry, m, highlight) } },
                         selected = selected == (row.day.date to row.entry.key),
                         focused = focused && keyboard,
                         onClick = {
@@ -340,18 +366,22 @@ private fun Message(text: String) {
     }
 }
 
-/** The list's rows: every entry, or the ones matching a search with their matches highlighted. */
-private fun rows(days: List<TimelineDay>, matcher: SearchMatcher, highlight: androidx.compose.ui.graphics.Color): List<Row> =
-    days.flatMap { day ->
-        val entries = if (matcher.isEmpty) {
+/** The list's rows: every entry, or the ones [matcher] finds (in the words the index prepared). */
+private fun rows(state: IndexState, matcher: SearchMatcher?): List<Row> =
+    state.days.flatMap { day ->
+        val entries = if (matcher == null) {
             day.entries
         } else {
-            day.entries.filter { matcher.matches(listOfNotNull(it.text, it.location).joinToString("\n"), it.tags + day.tags) }
+            val texts = state.searchTexts[day.date]
+            day.entries.filterIndexed { i, entry ->
+                val text = texts?.getOrNull(i) ?: SearchText(listOfNotNull(entry.text, entry.location).joinToString("\n"))
+                matcher.matches(text, if (matcher.query.tags.isEmpty()) emptyList() else entry.tags + day.tags)
+            }
         }
-        entries.mapIndexed { i, entry ->
-            Row(day, entry, first = i == 0, last = i == entries.lastIndex, snippet = if (matcher.isEmpty) null else snippet(entry, matcher, highlight))
-        }
+        entries.mapIndexed { i, entry -> Row(day, entry, first = i == 0, last = i == entries.lastIndex) }
     }
+
+private const val SEARCH_DELAY_MS = 60L
 
 /**
  * The entry's preview with the matches marked: the text from a little before the first match

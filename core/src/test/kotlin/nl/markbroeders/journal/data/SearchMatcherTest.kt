@@ -70,4 +70,14 @@ class SearchMatcherTest {
         assertEquals(listOf(6..9, 15..20), matcher("hik").highlights(text))
         assertEquals(listOf(6..12), matcher("\"hike up\"").highlights(text))
     }
+
+    @Test
+    fun `a text split beforehand matches like the plain text`() {
+        val text = SearchText("Koffie bij het Café, then a ridge walk")
+        assertTrue(matcher("cafe rid").matches(text, emptyList()))
+        assertTrue(matcher("\"ridge walk\"").matches(text, emptyList()))
+        assertFalse(matcher("walking").matches(text, emptyList()))
+        // The same text serves query after query.
+        assertTrue(matcher("koff").matches(text, emptyList()))
+    }
 }
