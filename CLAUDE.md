@@ -281,8 +281,11 @@ instead of chips, its mood only shows where it differs from the day's, the whole
 (date column included) carries the selection, and dialogs use `JournalDialog` (white, 16 dp corners,
 bold title; `DestructiveButton` in the error colour). The editor styles Markdown as it's typed
 (`MarkdownStyling`, a `VisualTransformation` over `MarkdownSyntax` in `:core`): markers dimmed, the
-title, headings, bold, quotes, highlights and links shown as such, the text itself unchanged. Its
-header shows an Edited dot while there are unsaved changes; the toolbar buttons have words.
+title, headings, bold, quotes, highlights and links shown as such, the text itself unchanged. The
+editor opens with the same Literata day heading as the reading page (a size smaller) and a line
+under it ("13:40 · Editing" or "New entry"); its top bar holds only the Edited dot (unsaved
+changes), Cancel and Save. Toolbar buttons have words, which drop (and the place hides) in a pane
+under 640 dp so the mood faces fit.
 The line between the panes can be dragged (`ColumnDivider`; 280 dp min, the entry keeps 420 dp;
 double-click resets to 400); the width is saved in `SettingsStore.sidebarWidth`.
 - `JournalFiles`: listing, `loadDay`, `save` (same read–merge–write as `JournalRepository`, with

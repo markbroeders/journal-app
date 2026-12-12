@@ -379,8 +379,8 @@ private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, sm
 /** [content] with [label] as a tooltip on hover. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun Hint(label: String, content: @Composable () -> Unit) {
-    TooltipArea(tooltip = { Tooltip(label) }, content = content)
+fun Hint(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    TooltipArea(tooltip = { Tooltip(label) }, modifier = modifier, content = content)
 }
 
 @Composable

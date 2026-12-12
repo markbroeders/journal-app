@@ -1,7 +1,8 @@
 package nl.markbroeders.journal.desktop.ui.editor
 
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.BoxWithConstraints
 import nl.markbroeders.journal.desktop.ui.components.weekdayDayMonth
 import nl.markbroeders.journal.desktop.ui.components.HeaderHeight
 import nl.markbroeders.journal.desktop.ui.Hint
@@ -111,6 +112,7 @@ fun EditorPane(session: EditorSession, onCancel: () -> Unit, onAddPhotos: () -> 
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = TextColumnWidth).fillMaxWidth().weight(1f)) {
+                DayHeading(session)
                 if (session.isNew) {
                     WhenChips(session.date, session.time, onDate = session::onDateChange, onPickDate = { pickDate = true }, onPickTime = { pickTime = true })
                 }
@@ -174,37 +176,18 @@ fun EditorPane(session: EditorSession, onCancel: () -> Unit, onAddPhotos: () -> 
     }
 }
 
-/** What's being edited, an Edited mark while there are unsaved changes, Cancel and Save. */
+/** Only the editor's state and actions: an Edited mark while there are unsaved changes, Cancel and Save. */
 @Composable
 private fun TopBar(session: EditorSession, onCancel: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    // "Editing" starts where the text column does.
-    var width by remember { mutableStateOf(0.dp) }
-    val density = LocalDensity.current
-    val start = 40.dp + ((width - 80.dp - TextColumnWidth) / 2).coerceAtLeast(0.dp)
     Row(
         Modifier
             .fillMaxWidth()
-            .onSizeChanged { width = with(density) { it.width.toDp() } }
             .height(HeaderHeight)
-            .padding(start = start, end = 20.dp, top = 18.dp),
+            .padding(end = 20.dp, top = 18.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
-        Column(Modifier.weight(1f).padding(top = 1.dp)) {
-            Text(
-                if (session.isNew) "New entry" else "Editing",
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
-                color = muted,
-            )
-            Text(
-                listOfNotNull(weekdayDayMonth(session.date), session.time?.toString()).joinToString(" · "),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         if (session.isDirty && !session.saving) {
             Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(LocalJournalColors.current.amber))
@@ -222,6 +205,33 @@ private fun TopBar(session: EditorSession, onCancel: () -> Unit) {
             ) {
                 Text("Save", fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+/**
+ * The day as on the reading page, a size smaller so it doesn't compete with the text, and
+ * under it the entry's time and what's happening: "13:40 · Editing", or "New entry".
+ */
+@Composable
+private fun DayHeading(session: EditorSession) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        weekdayDayMonth(session.date),
+        style = JournalType.dayHeading.copy(fontSize = 28.sp, lineHeight = 36.sp),
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    val meta = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp)
+    Row(Modifier.padding(top = 2.dp, bottom = if (session.isNew) 10.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (session.isNew) {
+            Text("New entry", style = meta, color = muted)
+        } else {
+            Text(session.time?.toString() ?: "Day note", style = meta, color = muted)
+            Text("·", style = meta, color = muted)
+            Text("Editing", style = meta, color = muted)
         }
     }
 }
@@ -311,33 +321,39 @@ private fun Chip(
 private fun Toolbar(session: EditorSession, onAddPhotos: () -> Unit, onTags: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val colors = LocalJournalColors.current
+    // In a narrow pane the buttons lose their words and the place goes, so the moods still fit.
+    // Material's 48 dp minimum touch target would space the 36 dp buttons out; a mouse needs no more.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
+    val wide = maxWidth >= 640.dp
     Row(
         Modifier
             .fillMaxWidth()
             .height(64.dp)
-            .padding(start = 28.dp, end = 20.dp),
+            .padding(start = if (wide) 28.dp else 16.dp, end = if (wide) 20.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        ToolButton(Icons.Outlined.AddPhotoAlternate, "Photo", hint = "Add photos", enabled = !session.addingPhotos && !session.loading, onClick = onAddPhotos)
+        ToolButton(Icons.Outlined.AddPhotoAlternate, "Photo".takeIf { wide }, hint = "Add photos", enabled = !session.addingPhotos && !session.loading, onClick = onAddPhotos)
         if (session.starred) {
-            ToolButton(Icons.Rounded.Star, "Starred day", hint = "Unstar the day", tint = colors.amber, color = colors.amberText, background = colors.amberSoft) {
+            ToolButton(Icons.Rounded.Star, "Starred day".takeIf { wide }, hint = "Unstar the day", tint = colors.amber, color = colors.amberText, background = colors.amberSoft) {
                 session.onStarredChange(false)
             }
         } else {
-            ToolButton(Icons.Rounded.StarBorder, "Star day", hint = "Star the day") { session.onStarredChange(true) }
+            ToolButton(Icons.Rounded.StarBorder, "Star day".takeIf { wide }, hint = "Star the day") { session.onStarredChange(true) }
         }
         ToolButton(
             Icons.Outlined.Sell,
-            if (session.tags.isEmpty()) "Tags" else session.tags.joinToString(" ") { "#$it" },
+            (if (session.tags.isEmpty()) "Tags" else session.tags.joinToString(" ") { "#$it" }).takeIf { wide || session.tags.isNotEmpty() },
             hint = "The day's tags",
             color = if (session.tags.isEmpty()) LocalJournalColors.current.body else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f, fill = false),
+            // A weight here would keep its unused share as a gap after the moods.
+            modifier = Modifier.widthIn(max = if (wide) 240.dp else 110.dp),
             onClick = onTags,
         )
         Spacer(Modifier.weight(1f))
         // Location and weather are kept as they are.
-        val info = session.location?.let { Icons.Outlined.Place to it.substringBefore('(').trim() }
+        val info = if (!wide) null else session.location?.let { Icons.Outlined.Place to it.substringBefore('(').trim() }
             ?: session.weather?.let { weatherIcon(it) to it.substringBefore(',').trim() }
         info?.let { (icon, text) ->
             Row(Modifier.padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -377,13 +393,15 @@ private fun Toolbar(session: EditorSession, onAddPhotos: () -> Unit, onTags: () 
             }
         }
     }
+    }
+    }
 }
 
 /** A toolbar button with an icon and a word. */
 @Composable
 private fun ToolButton(
     icon: ImageVector,
-    label: String,
+    label: String?,
     hint: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
@@ -392,22 +410,22 @@ private fun ToolButton(
     background: Color = Color.Transparent,
     onClick: () -> Unit,
 ) {
-    Hint(hint) {
+    Hint(hint, modifier) {
         Surface(
             onClick = onClick,
             enabled = enabled,
             shape = RoundedCornerShape(8.dp),
             color = background,
             contentColor = color,
-            modifier = modifier.height(36.dp),
+            modifier = Modifier.height(36.dp),
         ) {
             Row(
-                Modifier.padding(horizontal = 12.dp),
+                Modifier.padding(horizontal = if (label == null) 9.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                Text(
+                Icon(icon, contentDescription = if (label == null) hint else null, tint = tint, modifier = Modifier.size(18.dp))
+                if (label != null) Text(
                     label,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                     fontWeight = FontWeight.Medium,

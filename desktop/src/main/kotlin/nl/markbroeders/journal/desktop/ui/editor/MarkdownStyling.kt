@@ -40,7 +40,7 @@ class MarkdownStyling(private val colors: Colors) : VisualTransformation {
         Kind.MARKER -> SpanStyle(color = colors.marker, fontWeight = FontWeight.Normal, fontStyle = FontStyle.Normal)
         // Sizes stay within the field's 27sp line height: a paragraph style per line would add
         // an empty line after it in a text field.
-        Kind.TITLE -> SpanStyle(fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        Kind.TITLE -> SpanStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Kind.HEADING -> SpanStyle(
             fontSize = when (span.level) {
                 1 -> 22.sp
