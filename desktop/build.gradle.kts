@@ -47,7 +47,7 @@ compose.desktop {
         // Run and bundle the JetBrains Runtime: it has a native Wayland toolkit, so the window is sharp
         // at fractional scales (main() switches to it on Wayland). Plain JDKs run via XWayland.
         javaHome = javaToolchains.launcherFor {
-            languageVersion = JavaLanguageVersion.of(21)
+            languageVersion = JavaLanguageVersion.of(25)
             vendor = JvmVendorSpec.JETBRAINS
         }.get().metadata.installationPath.asFile.absolutePath
         nativeDistributions {

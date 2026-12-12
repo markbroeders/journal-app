@@ -302,11 +302,16 @@ double-click resets to 400); the width is saved in `SettingsStore.sidebarWidth`.
   Appearance → System reads GNOME's `color-scheme` (gsettings). File pickers use zenity when
   installed (else Swing); links and media open with xdg-open; the entry view links to the note in
   Obsidian (`obsidian://open?path=`).
-- Runtime: the JetBrains Runtime 21 (Gradle toolchain, foojay resolver; also bundled by
-  `createDistributable`). In a Wayland session `main()` switches JBR to its native Wayland toolkit
+- Runtime: the JetBrains Runtime 25 (Gradle toolchain, foojay resolver; also bundled by
+  `createDistributable`; the code still targets JVM 21). In a Wayland session `main()` switches JBR to its native Wayland toolkit
   (`awt.toolkit.name=WLToolkit`, server-side decorations; JBR presets XToolkit, `JOURNAL_X11=1` keeps
   it). Compose's own `Window` can't run there (needs an X11 drawing surface), so the UI is hosted in a
   `JFrame` + `ComposePanel` with `compose.swing.render.on.graphics` (software rendering, idle CPU 0).
+  Skiko has no Wayland GPU backend (only GLX), so Skia draws on the CPU and copies every frame into a
+  `BufferedImage`; JBR's Vulkan pipeline (`sun.java2d.vulkan=true`, set by `main()`, `JOURNAL_VULKAN=0`
+  turns it off, software fallback if unavailable) puts it on screen: ~50 → ~67 fps while scrolling at
+  scale 1.6, against 120 fps via XWayland/OpenGL. Tooltips use `BesideAnchor` (never over their anchor,
+  or they swallow its click).
   Without JBR or Wayland it's a normal Compose `Window` via X11/XWayland — blurry at fractional scales,
   and tiling WMs need `_JAVA_AWT_WM_NONREPARENTING=1` (set by `:desktop:run` and the launcher).
 - The window root is `DesktopRoot` (theme + `Surface`): the Surface sets the default text colour,

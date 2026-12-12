@@ -22,6 +22,7 @@ import androidx.compose.ui.test.withKeyDown
 import nl.markbroeders.journal.desktop.ui.Detail
 import java.time.LocalTime
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -192,6 +193,23 @@ class JournalScreenTest {
         // The saved entry is shown, and the timeline picked it up.
         waitForText("#laptop", substring = true)
         screenshot("saved")
+    }
+
+    @Test
+    fun `a toolbar button can be clicked while its tooltip shows`() = runDesktopComposeUiTest(1240, 820) {
+        app()
+        onNodeWithContentDescription("New entry (Ctrl+N)").performClick()
+        waitForText("Start writing…")
+        // Hover until the tooltip is up, then click without moving.
+        onNodeWithText("Star day").performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(2_000)
+        waitForText("Star the day")
+        val button = onNodeWithText("Star day").fetchSemanticsNode().boundsInRoot
+        val tooltip = onNodeWithText("Star the day").fetchSemanticsNode().boundsInRoot
+        assertFalse(button.overlaps(tooltip), "tooltip $tooltip covers its button $button")
+        screenshot("tooltip")
+        onNodeWithText("Star day").performMouseInput { click(center) }
+        waitForText("Starred day")
     }
 
     @Test

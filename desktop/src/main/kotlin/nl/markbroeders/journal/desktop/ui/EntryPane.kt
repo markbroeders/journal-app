@@ -14,6 +14,14 @@ import nl.markbroeders.journal.desktop.ui.theme.ConfirmButton
 import nl.markbroeders.journal.desktop.ui.theme.DestructiveButton
 import nl.markbroeders.journal.desktop.ui.theme.JournalDialog
 import androidx.compose.foundation.TooltipArea
+import androidx.compose.foundation.TooltipPlacement
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,7 +71,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -364,7 +371,7 @@ fun Placeholder(text: String) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
-    TooltipArea(tooltip = { Tooltip(label) }) {
+    TooltipArea(tooltip = { Tooltip(label) }, tooltipPlacement = BesideAnchor) {
         IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(if (small) 34.dp else 40.dp)) {
             Icon(
                 icon,
@@ -380,7 +387,31 @@ private fun Action(icon: ImageVector, label: String, enabled: Boolean = true, sm
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Hint(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    TooltipArea(tooltip = { Tooltip(label) }, modifier = modifier, content = content)
+    TooltipArea(tooltip = { Tooltip(label) }, modifier = modifier, tooltipPlacement = BesideAnchor, content = content)
+}
+
+/**
+ * Tooltips go under what they describe, or above it when there's no room below (the editor's
+ * bottom toolbar). Never over it: a tooltip on top of its button takes the click, and the default
+ * placement (under the mouse pointer) slides up over the pointer at the bottom of the window.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private object BesideAnchor : TooltipPlacement {
+    @Composable
+    override fun positionProvider(cursorPosition: Offset): PopupPositionProvider {
+        val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+        return remember(gap) {
+            object : PopupPositionProvider {
+                override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                    val x = (anchorBounds.center.x - popupContentSize.width / 2)
+                        .coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width))
+                    val below = anchorBounds.bottom + gap
+                    val y = if (below + popupContentSize.height <= windowSize.height) below else anchorBounds.top - gap - popupContentSize.height
+                    return IntOffset(x, y.coerceAtLeast(0))
+                }
+            }
+        }
+    }
 }
 
 @Composable

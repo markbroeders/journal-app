@@ -74,6 +74,12 @@ private fun useWaylandIfPossible() {
     if (wayland && jbr && System.getenv("JOURNAL_X11") == null) {
         System.setProperty("awt.toolkit.name", "WLToolkit")
         System.setProperty("sun.awt.wl.WindowDecorationStyle", "server")
+        // Skia draws on the CPU here; Vulkan at least puts the frames on screen through the GPU
+        // (~50 → ~67 fps while scrolling). JBR falls back to software if Vulkan isn't available;
+        // JOURNAL_VULKAN=0 turns it off.
+        if (System.getenv("JOURNAL_VULKAN") != "0" && System.getProperty("sun.java2d.vulkan") == null) {
+            System.setProperty("sun.java2d.vulkan", "true")
+        }
     }
 }
 
