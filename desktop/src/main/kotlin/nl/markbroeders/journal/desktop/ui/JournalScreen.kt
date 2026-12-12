@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -78,7 +79,7 @@ fun JournalScreen(controller: AppController) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when (val detail = controller.detail) {
                     Detail.None -> EmptyPane(controller)
-                    is Detail.View -> EntryPane(controller, state, detail.date, detail.key)
+                    is Detail.View -> DayPane(controller, state, detail.date, detail.key)
                     is Detail.Edit -> EditorPane(
                         detail.session,
                         onCancel = controller::cancelEditing,
@@ -136,7 +137,10 @@ fun JournalScreen(controller: AppController) {
     }
 }
 
-/** Ctrl+N new entry, Ctrl+S save, Ctrl+E edit, Ctrl+F search, Esc cancel editing. */
+/**
+ * Ctrl+N new entry, Ctrl+S save, Ctrl+E edit, Ctrl+F search, Esc cancel editing, Alt+↑/↓ newer or
+ * older day while reading. (↑/↓ in the timeline are the list's own keys.)
+ */
 fun shortcut(event: KeyEvent, controller: AppController): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     if (controller.pendingLeave != null || controller.deletion != null || controller.showSettings) return false
@@ -147,6 +151,8 @@ fun shortcut(event: KeyEvent, controller: AppController): Boolean {
         event.isCtrlPressed && event.key == Key.E && controller.detail is Detail.View -> { controller.editShown(); true }
         event.isCtrlPressed && event.key == Key.F -> { controller.focusSearch(); true }
         event.key == Key.Escape && editing -> { controller.cancelEditing(); true }
+        event.isAltPressed && event.key == Key.DirectionUp && controller.detail is Detail.View -> { controller.showNeighbourDay(newer = true); true }
+        event.isAltPressed && event.key == Key.DirectionDown && controller.detail is Detail.View -> { controller.showNeighbourDay(newer = false); true }
         else -> false
     }
 }

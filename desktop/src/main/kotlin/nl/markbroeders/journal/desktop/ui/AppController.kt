@@ -115,10 +115,24 @@ class AppController(
         query = "#$tag"
     }
 
-    /** A `[[YYYY-MM-DD]]` link: shows that day's latest entry, if it has any. */
+    /** A `[[YYYY-MM-DD]]` link: shows that day from its start, if it has entries. */
     fun openDate(date: LocalDate) {
-        val entry = index.state.value.day(date)?.entries?.firstOrNull() ?: return
+        val entry = index.state.value.day(date)?.entries?.lastOrNull() ?: return
         select(date, entry.key)
+    }
+
+    /** The day with entries just after (newer) or before [date], in the timeline's days. */
+    private fun neighbourDay(date: LocalDate, newer: Boolean) = index.state.value.days.let { days ->
+        if (newer) days.lastOrNull { it.date > date } else days.firstOrNull { it.date < date }
+    }
+
+    fun hasNeighbourDay(date: LocalDate, newer: Boolean): Boolean = neighbourDay(date, newer) != null
+
+    /** Alt+↑ / Alt+↓ while reading: the newer or older day, from its start. */
+    fun showNeighbourDay(newer: Boolean) {
+        val view = detail as? Detail.View ?: return
+        val day = neighbourDay(view.date, newer) ?: return
+        select(day.date, day.entries.last().key)
     }
 
     fun delete(date: LocalDate, key: EntryKey, raw: String, deleteBlankFile: Boolean? = null) {

@@ -266,8 +266,14 @@ since it was opened, otherwise the user chooses (keep mine / discard mine).
 Compose for Desktop (Compose Multiplatform, JVM) on top of `:core`; the Android app is untouched
 and shares no UI code with it (the theme, `EntryRow`, `MarkdownView` and the date formatting were
 copied over, so look changes need doing in both). Two panes: `Sidebar` (timeline, search) and the
-entry view (`EntryPane`) or the editor (`EditorPane` + `EditorSession`, a port of
+day view (`DayPane` in `EntryPane.kt`) or the editor (`EditorPane` + `EditorSession`, a port of
 `EditorViewModel`), driven by `AppController` (selection, unsaved-changes and delete dialogs).
+The day view shows the selected entry's whole day as one page, from the start of the day (untimed
+part first, then by time), scrolled to the selected entry; titled entries get their title as a
+Literata heading (`TimelineEntry.bodyAfterTitle` in `:core` drops that line from the body). Its bar
+has the date, day mood and star, Open in Obsidian and newer/older day (Alt+↑/↓). The timeline takes
+the keyboard focus as one list: ↑/↓ select (and open), Home/End, Enter edits; ↓ or Enter in the
+search field opens the first result. The selected row gets a focus ring only during keyboard use.
 The line between the panes can be dragged (`ColumnDivider`; 280 dp min, the entry keeps 420 dp;
 double-click resets to 400); the width is saved in `SettingsStore.sidebarWidth`.
 - `JournalFiles`: listing, `loadDay`, `save` (same read–merge–write as `JournalRepository`, with

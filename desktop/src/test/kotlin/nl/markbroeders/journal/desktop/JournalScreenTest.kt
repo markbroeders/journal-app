@@ -13,7 +13,14 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
+import nl.markbroeders.journal.desktop.ui.Detail
+import java.time.LocalTime
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
@@ -115,6 +122,53 @@ class JournalScreenTest {
     }
 
     @Test
+    fun `the pane shows the whole day from its start, titles as headings`() = runDesktopComposeUiTest(1240, 820) {
+        vault.resolve("Journal/2026/2026-10-23.md").writeText(
+            "## 08:00\nMorning swim\nCold water, warm coffee after.\n\n## 20:00\nEvening by the fire.\n",
+        )
+        val controller = app()
+        onNodeWithText("Evening by the fire.").performClick()
+        waitForText("Cold water, warm coffee after.")
+        // Both entries are on the page, the morning one first; its title is a heading of its own.
+        fun inPane(text: String) = onAllNodes(hasText(text)).fetchSemanticsNodes().single { it.positionInRoot.x > 420 }.positionInRoot.y
+        val morning = inPane("Morning swim")
+        val evening = inPane("Evening by the fire.")
+        assertTrue(inPane("Cold water, warm coffee after.") > morning)
+        assertTrue(morning < evening)
+        screenshot("day")
+        // Alt+↑ / Alt+↓: newer and older days, from their first entry.
+        onNodeWithTag("timeline").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionUp) } }
+        waitForIdle()
+        assertEquals(LocalDate.of(2026, 10, 24), (controller.detail as Detail.View).date)
+        onNodeWithContentDescription("Older day (Alt+↓)").performClick()
+        waitForIdle()
+        assertEquals(LocalDate.of(2026, 10, 23), (controller.detail as Detail.View).date)
+        assertEquals(LocalTime.of(8, 0), (controller.detail as Detail.View).key.time)
+    }
+
+    @Test
+    fun `the timeline works from the keyboard`() = runDesktopComposeUiTest(1240, 820) {
+        val controller = app()
+        // ↓ from the search field opens the first entry and moves into the list.
+        onNodeWithTag("search").performClick()
+        onNodeWithTag("search").performKeyInput { pressKey(Key.DirectionDown) }
+        waitForIdle()
+        assertEquals(LocalDate.of(2026, 10, 25), (controller.detail as Detail.View).date)
+        onNodeWithTag("timeline").assertIsFocused()
+        screenshot("keyboard")
+        onNodeWithTag("timeline").performKeyInput { pressKey(Key.DirectionDown) }
+        waitForIdle()
+        assertEquals(LocalDate.of(2026, 10, 24), (controller.detail as Detail.View).date)
+        onNodeWithTag("timeline").performKeyInput { pressKey(Key.DirectionUp) }
+        waitForIdle()
+        assertEquals(LocalDate.of(2026, 10, 25), (controller.detail as Detail.View).date)
+        // Enter edits the selected entry.
+        onNodeWithTag("timeline").performKeyInput { pressKey(Key.Enter) }
+        waitForText("Edit entry")
+        assertTrue(controller.detail is Detail.Edit)
+    }
+
+    @Test
     fun `dark mode shows the entry in light text`() = runDesktopComposeUiTest(1240, 820) {
         app(dark = true)
         onNodeWithText("Ridge walk").performClick()
@@ -144,7 +198,7 @@ class JournalScreenTest {
     fun `a conflicting edit asks, and keep mine wins`() = runDesktopComposeUiTest(1240, 820) {
         app()
         onNodeWithText("Ridge walk").performClick()
-        onNodeWithContentDescription("Edit (Ctrl+E)").performClick()
+        onNodeWithContentDescription("Edit entry").performClick()
         waitForText("Edit entry")
         waitUntil(timeoutMillis = 10_000) { exists("ridge walk", substring = true) }
         onNodeWithTag("editor-text").performTextInput("Mine. ")

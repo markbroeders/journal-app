@@ -40,6 +40,20 @@ data class TimelineEntry(
      */
     val hasTitle: Boolean
         get() = title.isNotEmpty() && title.length <= Timeline.TITLE_MAX_CHARS && title.last() !in Timeline.SENTENCE_END
+
+    /**
+     * [body] without the line that [title] comes from, for views that set the title as a heading
+     * of its own: the first non-blank line, if it reads as the title, and the blank lines after it.
+     * The whole [body] when there is no title or the first line isn't it (e.g. an embed).
+     */
+    val bodyAfterTitle: String
+        get() {
+            if (!hasTitle) return body
+            val lines = body.lines()
+            val first = lines.indexOfFirst { it.isNotBlank() }
+            if (first < 0 || PlainText.from(lines[first]).trim() != title) return body
+            return lines.drop(first + 1).dropWhile { it.isBlank() }.joinToString("\n")
+        }
 }
 
 object Timeline {

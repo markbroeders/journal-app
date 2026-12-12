@@ -1,5 +1,13 @@
 package nl.markbroeders.journal.desktop.ui
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import nl.markbroeders.journal.data.EntryKey
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -81,6 +90,8 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
         Detail.None -> null
     }
 
+    val listFocus = remember { FocusRequester() }
+
     Column(modifier) {
         ScreenHeader(
             title = "Journal",
@@ -99,7 +110,13 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
                 Icon(Icons.Filled.Add, contentDescription = "New entry (Ctrl+N)")
             }
         }
-        SearchField(controller)
+        SearchField(controller) {
+            // ↓ or Enter in the search field: into the results, opening the first unless one is open.
+            if (rows.isEmpty()) return@SearchField false
+            if (rows.none { selected == (it.day.date to it.entry.key) }) controller.select(rows[0].day.date, rows[0].entry.key)
+            runCatching { listFocus.requestFocus() }
+            true
+        }
         if (!matcher.isEmpty) {
             Text(
                 when (val n = rows.size) {
@@ -120,30 +137,117 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
                         "It's created with the first entry, or choose another folder in Settings.",
                 )
                 state.days.isEmpty() -> Message("No entries yet. Press + (or Ctrl+N) to write the first one.")
-                else -> {
-                    val list = rememberLazyListState()
-                    LaunchedEffect(controller.query) { list.scrollToItem(0) }
-                    LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-                        var month: Pair<Int, Int>? = null
-                        for (row in rows) {
-                            val m = row.day.date.year to row.day.date.monthValue
-                            if (m != month && row.first) {
-                                month = m
-                                item(key = "month-$m") { ListHeader(monthYear(row.day.date)) }
-                            }
-                            item(key = "${row.day.date}-${row.entry.key.time}-${row.entry.key.ordinal}") {
-                                EntryRow(
-                                    day = row.day,
-                                    entry = row.entry,
-                                    firstOfDay = row.first,
-                                    lastOfDay = row.last,
-                                    preview = row.snippet,
-                                    selected = selected == (row.day.date to row.entry.key),
-                                    onClick = { controller.select(row.day.date, row.entry.key) },
-                                )
-                            }
-                        }
+                else -> Timeline(controller, rows, selected, listFocus)
+            }
+        }
+    }
+}
+
+/** What the list shows: month headers and entries, in order (their place is the item's index). */
+private sealed interface Item {
+    val key: String
+    data class Month(val text: String, override val key: String) : Item
+    data class Entry(val row: Row) : Item {
+        override val key = "${row.day.date}-${row.entry.key.time}-${row.entry.key.ordinal}"
+    }
+}
+
+private fun items(rows: List<Row>): List<Item> = buildList {
+    var month: Pair<Int, Int>? = null
+    for (row in rows) {
+        val m = row.day.date.year to row.day.date.monthValue
+        if (m != month && row.first) {
+            month = m
+            add(Item.Month(monthYear(row.day.date), "month-$m"))
+        }
+        add(Item.Entry(row))
+    }
+}
+
+/**
+ * The timeline. It takes the keyboard focus as a whole: ↑/↓ move the selection (opening that
+ * entry), Home/End go to the newest/oldest, Enter edits; the selected row is kept in view.
+ */
+@Composable
+private fun Timeline(controller: AppController, rows: List<Row>, selected: Pair<LocalDate, EntryKey>?, focus: FocusRequester) {
+    val list = rememberLazyListState()
+    val items = remember(rows) { items(rows) }
+    var focused by remember { mutableStateOf(false) }
+    // The ring shows while the list is used with the keyboard, not after a click.
+    var keyboard by remember { mutableStateOf(false) }
+    var clicked by remember { mutableStateOf(false) }
+    val selectedIndex = rows.indexOfFirst { selected == (it.day.date to it.entry.key) }
+
+    fun selectRow(i: Int) {
+        val row = rows.getOrNull(i) ?: return
+        controller.select(row.day.date, row.entry.key)
+    }
+
+    LaunchedEffect(controller.query) { list.scrollToItem(0) }
+    // Keep the selected entry in view (also when it was chosen in the pane, e.g. Alt+↓).
+    LaunchedEffect(selected, items) {
+        val index = items.indexOfFirst { it is Item.Entry && selected == (it.row.day.date to it.row.entry.key) }
+        if (index < 0) return@LaunchedEffect
+        val info = list.layoutInfo
+        val shown = info.visibleItemsInfo.firstOrNull { it.index == index }
+        when {
+            shown == null || shown.offset < info.viewportStartOffset -> {
+                // From above, or out of sight: put it at the top, with its month header if it has one.
+                list.animateScrollToItem(if (index > 0 && items[index - 1] is Item.Month) index - 1 else index)
+            }
+            shown.offset + shown.size > info.viewportEndOffset -> list.animateScrollBy((shown.offset + shown.size - info.viewportEndOffset).toFloat())
+        }
+    }
+
+    LazyColumn(
+        state = list,
+        modifier = Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || event.isAltPressed || event.isCtrlPressed) return@onPreviewKeyEvent false
+                keyboard = true
+                when (event.key) {
+                    Key.DirectionDown -> { selectRow(if (selectedIndex < 0) 0 else (selectedIndex + 1).coerceAtMost(rows.lastIndex)); true }
+                    Key.DirectionUp -> { selectRow(if (selectedIndex < 0) 0 else (selectedIndex - 1).coerceAtLeast(0)); true }
+                    Key.MoveHome -> { selectRow(0); true }
+                    Key.MoveEnd -> { selectRow(rows.lastIndex); true }
+                    Key.Enter, Key.NumPadEnter -> {
+                        rows.getOrNull(selectedIndex)?.let { controller.edit(it.day.date, it.entry.key) }
+                        true
                     }
+                    else -> false
+                }
+            }
+            .focusRequester(focus)
+            .onFocusChanged {
+                focused = it.isFocused
+                // Coming in from the search field (↓, Enter) or Tab counts as keyboard use.
+                if (it.isFocused && !clicked) keyboard = true
+                clicked = false
+            }
+            .focusable()
+            .testTag("timeline"),
+    ) {
+        items(items, key = { it.key }) { item ->
+            when (item) {
+                is Item.Month -> ListHeader(item.text)
+                is Item.Entry -> {
+                    val row = item.row
+                    EntryRow(
+                        day = row.day,
+                        entry = row.entry,
+                        firstOfDay = row.first,
+                        lastOfDay = row.last,
+                        preview = row.snippet,
+                        selected = selected == (row.day.date to row.entry.key),
+                        focused = focused && keyboard,
+                        onClick = {
+                            keyboard = false
+                            clicked = true
+                            runCatching { focus.requestFocus() }
+                            controller.select(row.day.date, row.entry.key)
+                        },
+                    )
                 }
             }
         }
@@ -151,7 +255,7 @@ fun Sidebar(controller: AppController, state: IndexState, modifier: Modifier) {
 }
 
 @Composable
-private fun SearchField(controller: AppController) {
+private fun SearchField(controller: AppController, onEnterResults: () -> Boolean) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(controller.searchFocusRequests) { if (controller.searchFocusRequests > 0) focus.requestFocus() }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -179,11 +283,14 @@ private fun SearchField(controller: AppController) {
                         .focusRequester(focus)
                         .testTag("search")
                         .onPreviewKeyEvent {
-                            if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && controller.query.isNotEmpty()) {
-                                controller.query = ""
-                                true
-                            } else {
-                                false
+                            when {
+                                it.type != KeyEventType.KeyDown -> false
+                                it.key == Key.Escape && controller.query.isNotEmpty() -> {
+                                    controller.query = ""
+                                    true
+                                }
+                                it.key == Key.DirectionDown || it.key == Key.Enter || it.key == Key.NumPadEnter -> onEnterResults()
+                                else -> false
                             }
                         },
                 )

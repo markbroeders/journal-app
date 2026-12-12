@@ -1,6 +1,7 @@
 package nl.markbroeders.journal.desktop.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,6 +64,8 @@ fun EntryRow(
     dayHeader: Boolean = true,
     preview: AnnotatedString? = null,
     selected: Boolean = false,
+    /** The list has the keyboard focus: the selected row gets a ring. */
+    focused: Boolean = false,
     onClick: () -> Unit,
 ) {
     val line = LocalJournalColors.current.line
@@ -81,7 +85,7 @@ fun EntryRow(
                 }
                 Spacer(Modifier.width(6.dp))
             }
-            EntryContent(entry, preview, selected, onClick, Modifier.weight(1f))
+            EntryContent(entry, preview, selected, selected && focused, onClick, Modifier.weight(1f))
         }
         if (dayHeader && lastOfDay) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = line)
     }
@@ -119,13 +123,23 @@ private fun DateColumn(day: TimelineDay) {
 }
 
 @Composable
-private fun EntryContent(entry: TimelineEntry, preview: AnnotatedString?, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun EntryContent(
+    entry: TimelineEntry,
+    preview: AnnotatedString?,
+    selected: Boolean,
+    ring: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
     val photo = LocalMedia.current.firstMedia(entry)
     val text = JournalType.preview.reading()
     Row(
         modifier
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .then(if (ring) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
+            // The list takes the keyboard focus as a whole (arrow keys), not every row on Tab.
+            .focusProperties { canFocus = false }
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
     ) {

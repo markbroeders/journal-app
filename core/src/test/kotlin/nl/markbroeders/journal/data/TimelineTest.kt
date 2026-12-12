@@ -66,6 +66,21 @@ class TimelineTest {
     }
 
     @Test
+    fun `the body after the title drops only the title line`() {
+        fun entry(body: String) =
+            Timeline.day(DailyNoteParser.parse("## 13:40\n$body"), LocalDate.of(2026, 12, 10))!!.entries.single()
+        assertEquals("Finally did the **ridge walk**.", entry("Ridge walk\nFinally did the **ridge walk**.\n").bodyAfterTitle)
+        assertEquals("Text.", entry("\n# Ridge *walk*\n\nText.\n").bodyAfterTitle)
+        // No title, or a first line that isn't the title, keeps everything.
+        val sentence = entry("Long day. Fixed the bug.\nMore.\n")
+        assertEquals(sentence.body, sentence.bodyAfterTitle)
+        val embedFirst = entry("![[a.jpg]]\nRidge walk\n")
+        assertEquals("Ridge walk", embedFirst.title)
+        assertEquals(embedFirst.body, embedFirst.bodyAfterTitle)
+        assertEquals("", entry("Only a title\n").bodyAfterTitle)
+    }
+
+    @Test
     fun `days without entries are skipped`() {
         assertNull(day("2026/2026-03-08.md"))
         assertNull(day("2026/2026-04-01.md"))
